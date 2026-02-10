@@ -125,11 +125,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let preset = Self.presets[sender.tag]
         guard let screen = NSScreen.main else { return }
 
-        let screenFrame = screen.visibleFrame
+        let visibleFrame = screen.visibleFrame
+        let screenOrigin = screen.frame.origin
         let w = preset.width
         let h = preset.height
-        let x = screenFrame.origin.x + (screenFrame.width - w) / 2
-        let y = screenFrame.origin.y + (screenFrame.height - h) / 2
+        let x = visibleFrame.origin.x - screenOrigin.x + (visibleFrame.width - w) / 2
+        let y = visibleFrame.origin.y - screenOrigin.y + (visibleFrame.height - h) / 2
         let region = CGRect(x: x, y: y, width: w, height: h)
 
         if isCapturing { stopCapture() }
@@ -194,17 +195,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.outputWindow = output
 
         regionFrameWindow?.close()
-        let frame = RegionFrameWindow(region: region)
+        let screenOrigin = screen.frame.origin
+        let globalRegion = region.offsetBy(dx: screenOrigin.x, dy: screenOrigin.y)
+        let frame = RegionFrameWindow(region: globalRegion)
         frame.onRegionMoved = { [weak self] newRegion in
             guard let self, let screen = self.selectedScreen else { return }
             self.activePreset = nil
-            self.selectedRegion = newRegion
+            let screenOrigin = screen.frame.origin
+            let localRegion = newRegion.offsetBy(dx: -screenOrigin.x, dy: -screenOrigin.y)
+            self.selectedRegion = localRegion
             self.rebuildMenu()
             let screenHeight = screen.frame.height
             let scaleFactor = screen.backingScaleFactor
             Task {
                 try? await self.captureEngine.updateRegion(
-                    regionInAppKit: newRegion,
+                    regionInAppKit: localRegion,
                     screenHeight: screenHeight,
                     scaleFactor: scaleFactor,
                     fps: self.fps
